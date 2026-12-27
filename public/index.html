@@ -264,6 +264,22 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .fb-ic svg{width:16px;height:16px}
 .fb-item b{display:block;font-size:15px;font-weight:600;letter-spacing:-.24px}
 .fb-item>div>span{display:block;font-size:15px;color:var(--label2);margin-top:2px;line-height:1.35;letter-spacing:-.24px}
+.vcard{display:block;width:calc(100% - 32px);text-align:left;color:inherit;font:inherit}
+.vcard .vtop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vcard h3{font-size:22px;font-weight:700;letter-spacing:.35px;margin:8px 0 4px;text-wrap:balance}
+.vcard p{margin:0;color:var(--label2);font-size:15px;line-height:1.35;letter-spacing:-.24px}
+.vpill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);padding:3px 8px;border-radius:6px;white-space:nowrap}
+.vpill i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+.vcore{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.vcore div{background:var(--fill);border-radius:10px;padding:8px 10px;min-width:0}
+.vcore span{display:block;font-size:12px;color:var(--label2)}
+.vcore b{display:block;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:1px}
+.vcore em{display:block;font-style:normal;font-size:12px;font-weight:600;color:var(--c);margin-top:1px}
+.vmore{display:flex;align-items:center;justify-content:space-between;margin-top:12px;color:var(--blue);font-size:15px}
+.vmore .chev{width:8px;height:13px;color:var(--label3)}
+.vstep{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;position:relative;font-size:15px;line-height:1.35;letter-spacing:-.24px}
+.vstep+.vstep::before{content:"";position:absolute;top:0;left:52px;right:0;height:.5px;background:var(--sep)}
+.vstep b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center}
 .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px}
 .metrics label{display:block;font-size:12px;color:var(--label2)}
 .metrics b{display:block;font-family:var(--round);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -319,11 +335,14 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 <nav class="tabbar" aria-label="Sezioni"><div class="tabbar-inner" role="tablist" id="tabbar"></div></nav>
 
 <script src="engine.js"></script>
+<script src="verifica.js"></script>
 <script>
 (function(){
 'use strict';
 var E = window.Engine;
 var KEY = 'nycplan.v1';
+var V = window.Verifica;
+var SKEY = 'nycplan.salute.v1'; // dati di salute importati da file (Watch, test, nutrizione): mai nel codice
 var MESI = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
 var MES3 = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
 var GIORNI = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
@@ -384,6 +403,9 @@ var state;
 try { state = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch(e) { state = defaults(); }
 if (!state.settings) state.settings = defaults().settings;
 if (!state.runs) state.runs = []; if (!state.skips) state.skips = [];
+var salute = null;
+try { salute = JSON.parse(localStorage.getItem(SKEY)); if (!V.isBundle(salute)) salute = null; } catch(e) { salute = null; }
+function saveSalute(){ try { if (salute) localStorage.setItem(SKEY, JSON.stringify(salute)); else localStorage.removeItem(SKEY); } catch(e) { toast('Impossibile salvare i dati di salute'); } }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) { toast('Impossibile salvare su questo dispositivo'); } }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e) {}
 
@@ -517,12 +539,42 @@ function vPiano(){
 }
 function runLine(r){ if (!r) return ''; return km(r.km) + ' km · ' + hms(r.sec) + ' · ' + E.fmtPace(r.sec / r.km) + ' /km'; }
 
+/* ---------- VERIFICA DEL PIANO ---------- */
+var V_ST = { ok:['var(--green)', 'In linea'], warn:['var(--orange)', 'Attenzione'], bad:['var(--red)', 'Da rivedere'], info:['var(--blue)', 'Da seguire'], nd:['var(--label2)', 'Mancano dati'] };
+var V_VERDICT = { ok:'var(--green)', correggere:'var(--orange)', rivedere:'var(--red)' };
+function pill(c, word){ return '<span class="vpill" style="--c:' + c + '"><i></i>' + esc(word) + '</span>'; }
+function verificaCard(){
+  var R = V.review(M, state, salute, TODAY);
+  var core = R.core.map(function(c){ var m = V_ST[c.status]; return '<div style="--c:' + m[0] + '"><span>' + esc(c.title) + '</span><b>' + esc(c.value) + '</b><em>' + m[1] + '</em></div>'; }).join('');
+  var src = R.bundle ? 'Dati del Watch al ' + dShort(R.bundle.datiAl) + (R.bundle.stale > 7 ? ' · da aggiornare' : '') : 'Solo corse dell\'app';
+  return '<button class="card vcard" data-action="verifica"><div class="vtop"><span class="eyebrow">Il piano regge?</span>' + pill(V_VERDICT[R.verdict], R.verdict === 'ok' ? 'Sì' : R.verdict === 'correggere' ? 'Con correzioni' : 'Da rivedere') + '</div>' +
+    '<h3>' + esc(R.title) + '</h3><p>' + esc(R.summary) + '</p><div class="vcore">' + core + '</div>' +
+    '<div class="vmore"><span>Dettagli e cosa fare</span><span style="color:var(--label2);font-size:13px">' + esc(src) + ' ' + IC.chev + '</span></div></button>';
+}
+function vItems(list){
+  var ic = { ok:IC.check, warn:IC.excl, bad:IC.excl, info:IC.info, nd:IC.info };
+  return '<div class="list">' + list.map(function(c){ var m = V_ST[c.status];
+    return '<div class="fb-item"><span class="fb-ic" style="--c:' + m[0] + '">' + ic[c.status] + '</span><div style="flex:1;min-width:0"><b>' + esc(c.title) + ' · <span class="num">' + esc(c.value) + '</span> <span style="color:' + m[0] + ';font-size:13px">' + m[1] + '</span></b><span>' + esc(c.text) + '</span></div></div>'; }).join('') + '</div>';
+}
+function openVerifica(){
+  var R = V.review(M, state, salute, TODAY);
+  var body = '<div class="fb-top" style="padding-top:12px">' + pill(V_VERDICT[R.verdict], R.verdict === 'ok' ? 'Sì' : R.verdict === 'correggere' ? 'Con correzioni' : 'Da rivedere') + '<h3>' + esc(R.title) + '</h3><p>' + esc(R.summary) + '</p></div>' +
+    '<div class="ghead">Cosa fare</div><div class="list">' + R.actions.map(function(a, i){ return '<div class="vstep"><b>' + (i + 1) + '</b><span>' + esc(a) + '</span></div>'; }).join('') + '</div>' +
+    (R.nextTest ? '<p class="gfoot">Prossima verifica sul campo: ' + esc(R.nextTest.title) + ', settimana ' + R.nextTest.week + ' (weekend del ' + dShort(E.addDays(R.nextTest.date, -1)) + '). Lì si decide se tenere l\'obiettivo.</p>' : '') +
+    '<div class="ghead">Il piano</div>' + vItems(R.core) +
+    (R.body.length ? '<div class="ghead">Corpo e recupero</div>' + vItems(R.body) : '') +
+    '<p class="gfoot">' + (R.bundle ? 'Dati di salute al ' + dShort(R.bundle.datiAl) + (R.bundle.stale > 7 ? ', vecchi di ' + R.bundle.stale + ' giorni' : '') + ': Apple Watch, anello, test da sforzo, nutrizionista. ' : 'Mancano i dati di salute: con il file preparato dal Mac arrivano anche zone di FC, recupero, sonno, palestra e peso. ') +
+    'Per aggiornarli: Impostazioni → Importa da file. Letture da sportivo, non mediche.</p>';
+  openSheet({ title:'Il piano regge?', left:'Chiudi', right:'Fatto', body:body, onOk:function(){} });
+}
+
 /* ---------- ANDAMENTO ---------- */
 function vAndamento(){
   var f = M.forecast;
   var totKm = state.runs.reduce(function(a, r){ return a + (r.km || 0); }, 0);
   var longest = state.runs.reduce(function(a, r){ return Math.max(a, r.km || 0); }, 0);
   var h = '<h1 class="large">Andamento</h1><p class="subhead">Come cambiano forma e previsione</p>';
+  h += verificaCard();
   h += '<div class="card chart-card"><span class="eyebrow">Previsione maratona</span><div class="big num">' + hm(f.cont) + '<small> h:mm</small></div><div class="cap">Se continui così · oggi</div><div class="chart" id="ch-fc"></div>' +
     '<div class="keyrow"><span style="--c:var(--blue)"><i></i>Se continui così</span><span style="--c:var(--label2)"><i class="dash"></i>Se segui il piano</span><span style="--c:var(--green)"><i class="dash"></i>Obiettivo</span></div></div>';
   h += '<div class="card chart-card"><span class="eyebrow">Forma stimata</span><div class="big num">' + M.vdNow.toFixed(1).replace('.', ',') + '<small> VDOT</small></div><div class="cap">Ogni punto è una corsa: i test pesano di più</div><div class="chart" id="ch-vd"></div>' +
@@ -908,16 +960,18 @@ function openSettings(first){
         var x = b.dataset.x;
         if (x === 'export') exportData();
         if (x === 'copy') { try { navigator.clipboard.writeText(JSON.stringify(state)).then(function(){ toast('Dati copiati'); }, function(){ toast('Copia non riuscita'); }); } catch(err) { toast('Copia non riuscita'); } }
-        if (x === 'reset') alertBox('Cancellare tutti i dati?', 'Corse, salti e impostazioni verranno eliminati da questo dispositivo.', [{ label:'Annulla' }, { label:'Cancella', style:'destr bold', fn:function(){ state = defaults(); save(); sheets.slice().forEach(closeSheet); render(); setTimeout(function(){ openSettings(true); }, 450); } }]);
+        if (x === 'reset') alertBox('Cancellare tutti i dati?', 'Corse, salti, impostazioni e dati di salute verranno eliminati da questo dispositivo.', [{ label:'Annulla' }, { label:'Cancella', style:'destr bold', fn:function(){ state = defaults(); save(); salute = null; saveSalute(); sheets.slice().forEach(closeSheet); render(); setTimeout(function(){ openSettings(true); }, 450); } }]);
       });
       var imp = $('#s-import', sh);
       if (imp) imp.addEventListener('change', function(){
         var f = this.files && this.files[0]; if (!f) return;
         var rd = new FileReader();
         rd.onload = function(){
-          try { var d = JSON.parse(rd.result); if (!d || !Array.isArray(d.runs) || !Array.isArray(d.skips)) throw new Error('formato');
+          try { var d = JSON.parse(rd.result);
+            if (V.isBundle(d)) { importSalute(d); return; }
+            if (!d || !Array.isArray(d.runs) || !Array.isArray(d.skips)) throw new Error('formato');
             alertBox('Importare il backup?', d.runs.length + ' corse. I dati attuali verranno sostituiti.', [{ label:'Annulla' }, { label:'Importa', style:'bold', fn:function(){ state = d; state.onboarded = true; save(); sheets.slice().forEach(closeSheet); render(); toast('Backup importato'); } }]);
-          } catch(err) { alertBox('File non valido', 'Scegli un backup esportato da questa app.', [{ label:'OK', style:'bold' }]); }
+          } catch(err) { alertBox('File non valido', 'Scegli un backup esportato da questa app o il file dei dati di salute.', [{ label:'OK', style:'bold' }]); }
         };
         rd.readAsText(f);
       });
@@ -936,6 +990,22 @@ function openSettings(first){
       state.onboarded = true; save(); render(true);
       if (first) toast('Piano pronto');
     } });
+}
+function importSalute(d){
+  var add = V.missingRuns(state, d);
+  var msg = 'Dati del Watch al ' + dShort(d.datiAl || d.creato) + '. ' +
+    (add.length ? (add.length === 1 ? 'Aggiunge 1 corsa che manca' : 'Aggiunge ' + add.length + ' corse che mancano') + ' nell\'app. ' : '') +
+    'Le corse registrate qui restano come sono.';
+  alertBox('Aggiornare i dati di salute?', msg, [{ label:'Annulla' }, { label:'Aggiorna', style:'bold', fn:function(){
+    salute = d; saveSalute();
+    add.forEach(function(r){ state.runs.push(r); });
+    state.runs.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var t = d.test, st = state.settings;
+    if (t) { if (!st.vo2max && t.vo2max) st.vo2max = t.vo2max; if (!st.vt1 && t.vt1) st.vt1 = t.vt1; if (!st.vt2 && t.vt2) st.vt2 = t.vt2; if (!st.hrMax && t.fcMax) st.hrMax = t.fcMax; if (!st.hrRest && t.fcRiposo) st.hrRest = t.fcRiposo; }
+    state.onboarded = true; save(); sheets.slice().forEach(closeSheet);
+    tab = 'andamento'; try { sessionStorage.setItem('nyc.tab', tab); } catch(err) {}
+    render(); toast(add.length ? 'Dati aggiornati · ' + add.length + (add.length === 1 ? ' corsa aggiunta' : ' corse aggiunte') : 'Dati di salute aggiornati');
+  } }]);
 }
 function exportData(){
   var json = JSON.stringify(state, null, 1), name = 'piano-nyc-backup-' + TODAY + '.json';
@@ -965,6 +1035,7 @@ document.addEventListener('click', function(e){
   else if (a === 'openweek') { var nw = +el.dataset.n; expanded[nw] = true; tab = 'piano'; try { sessionStorage.setItem('nyc.tab', tab); } catch(err) {} render(); setTimeout(function(){ var we = $('#w' + nw); if (we) we.scrollIntoView({ block:'start' }); }, 30); }
   else if (a === 'logextra') openLog(null);
   else if (a === 'settings') openSettings(false);
+  else if (a === 'verifica') openVerifica();
 });
 var rz; window.addEventListener('resize', function(){ clearTimeout(rz); rz = setTimeout(function(){ if (tab === 'andamento') render(true); }, 200); });
 

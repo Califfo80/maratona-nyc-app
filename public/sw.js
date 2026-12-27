@@ -1,6 +1,6 @@
 /* Service worker: l'app funziona offline dopo la prima apertura. */
-const CACHE = 'nyc27-v2';
-const ASSETS = ['./', './index.html', './engine.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const CACHE = 'nyc27-v3';
+const ASSETS = ['./', './index.html', './engine.js', './verifica.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

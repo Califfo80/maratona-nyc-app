@@ -6,3 +6,6 @@ node_modules/
 piano-nyc-backup-*.json
 HANDOFF.md
 .env
+
+# dati di salute personali (Verifica): mai nel repository pubblico
+salute-per-app-*.json

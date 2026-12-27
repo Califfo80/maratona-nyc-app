@@ -12,6 +12,7 @@ Web app (PWA) personale di Simone per prepararsi alla Maratona di New York del 7
 ```
 src/index.html       interfaccia (CSS + JS inline): schede Oggi, Piano, Andamento, Diario e fogli modali
 src/engine.js        motore puro con placeholder __PLAN__ (sostituito in build)
+src/verifica.js      verifica del piano («Il piano regge?»): funzioni pure sopra il motore e i dati di salute
 src/plan-data.json   le 51 settimane: [fase, mar, gio, ven, dom, nota], sessione = [km, descrizione]
 build.py             copia src/ in public/, inietta il piano dentro engine.js e lancia piano-json.js
 piano-json.js        genera public/piano.json (piano di base settimana per settimana) dal motore
@@ -19,6 +20,7 @@ public/              ciò che viene servito (index.html, engine.js, sw.js, manif
 calendario/promemoria.gs   Google Apps Script: ogni sabato mette la settimana dopo nel calendario "Maratona NYC" e notifica alle 9
 test-engine.js       scenari di prova del motore in Node (stampa a video, non asserisce)
 test-calendario.js   test con asserzioni di piano.json e delle funzioni pure di promemoria.gs
+test-verifica.js     test con asserzioni della verifica e dell'import dei dati di salute (dati inventati)
 Dockerfile, nginx.conf   immagine nginx:alpine per Coolify (porta 80)
 ```
 
@@ -27,6 +29,7 @@ Dockerfile, nginx.conf   immagine nginx:alpine per Coolify (porta 80)
 python3 build.py                      # sempre, dopo ogni modifica a src/ (serve Node per piano.json)
 node test-engine.js                   # scenari: piano seguito, malattia, settimane ferme, giovedì saltato, feedback
 node --test test-calendario.js        # piano.json e logica del promemoria Google Calendar
+node --test test-verifica.js          # verifica del piano e import dei dati di salute
 cd public && python3 -m http.server 8765   # prova in locale; ?oggi=2027-02-11 simula una data
 docker build -t nyc27 . && docker run -p 8080:80 nyc27
 ```
@@ -38,6 +41,13 @@ docker build -t nyc27 . && docker run -p 8080:80 nyc27
 - **Obiettivo.** Lo stato è `ok` / `warn` (+5 min) / `bad`. L'obiettivo realistico è la previsione arrotondata ai 5 minuti superiori. Il ritmo gara usa `max(obiettivo, previsione)`: dalla settimana 38 la previsione "se continui così", prima quella "se segui il piano".
 - I test di controllo e i loro obiettivi stanno in `TESTS`: settimane 8, 20, 28 e 46.
 - **Test da sforzo** (impostazioni `vo2max`, `vt1`, `vt2`, facoltative). Con il VO2max: partenza = `LAB_FRAC` (0,92) × VO2max; i guadagni della curva sono riscalati (`startOf`, `gainBetween`) per arrivare a `CURVE` finale, con almeno il 10% di crescita; gli obiettivi dei test diventano `predictSec` della curva attesa a quella data, arrotondati ai 30"; il ritmo facile usa `EASY_FRAC_LAB`. Con VT1 e VT2: `hrZones` dà FC facile fino a VT1 + 10, soglia VT2 − 8…VT2, ripetute oltre VT2; nelle facili il feedback guarda la FC prima del ritmo. Senza questi dati il motore resta identico a prima.
+
+## Verifica del piano e dati di salute (`verifica.js`)
+- Card «Il piano regge?» in cima ad Andamento, dettagli in un foglio. `Verifica.review(M, state, salute, oggi)` restituisce verdetto (`ok` / `correggere` / `rivedere`), controlli e azioni. Non modifica il motore: legge `E.compute`.
+- Controlli sul piano (bastano le corse dell'app): costanza delle ultime 4 settimane complete (≥80% ok, ≥60% attenzione), lungo degli ultimi 21 giorni contro il lungo di base più alto delle prossime 3 settimane (≥85% ok, ≥65% attenzione), stima gara seguendo il piano rispetto all'obiettivo (+10 minuti = attenzione). Due rossi su tre = «va rivisto».
+- Controlli sul corpo (servono i dati di salute): tempo in zona facile, metri per battito, HRV e FC a riposo a 7 giorni contro i 60 prima, sonno, palestra, VO2max del Watch, peso e piano alimentare, cadenza e recupero della FC. Letture da sportivo, nessuna diagnosi.
+- I dati di salute arrivano da un file preparato sul Mac (`01_Progetti/2026-Obiettivo-Maratona/lavoro/salute_per_app.py`, `"tipo": "nyc27-salute"`) e si importano da Impostazioni → Importa da file. Stanno in `localStorage` con la chiave `nycplan.salute.v1`, separati dal piano. Questo import **non sostituisce** i dati: aggiunge le corse del Watch che mancano (stesso giorno, stessa seduta o corsa gemella entro 2 giorni con km e tempo entro il 5% = già presente) e completa solo i valori del test da sforzo lasciati vuoti. Il backup dell'app invece continua a sostituire tutto.
+- I dati di salute non vanno mai nel repository: niente file `salute-per-app-*.json` qui.
 
 ## Promemoria Google Calendar (`calendario/promemoria.gs`)
 - Gira su Google Apps Script con l'account di Simone, non sul server. Trigger: sabato tra le 7 e le 8 (Europe/Rome).
