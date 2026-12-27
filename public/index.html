@@ -341,7 +341,8 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 'use strict';
 var E = window.Engine;
 var KEY = 'nycplan.v1';
-var V = window.Verifica;
+// se verifica.js non arriva (rilascio a metà, cache vecchia) l'app funziona lo stesso, senza la card
+var V = window.Verifica || { isBundle:function(){ return false; }, missingRuns:function(){ return []; }, review:null };
 var SKEY = 'nycplan.salute.v1'; // dati di salute importati da file (Watch, test, nutrizione): mai nel codice
 var MESI = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
 var MES3 = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
@@ -544,6 +545,7 @@ var V_ST = { ok:['var(--green)', 'In linea'], warn:['var(--orange)', 'Attenzione
 var V_VERDICT = { ok:'var(--green)', correggere:'var(--orange)', rivedere:'var(--red)' };
 function pill(c, word){ return '<span class="vpill" style="--c:' + c + '"><i></i>' + esc(word) + '</span>'; }
 function verificaCard(){
+  if (!V.review) return '';
   var R = V.review(M, state, salute, TODAY);
   var core = R.core.map(function(c){ var m = V_ST[c.status]; return '<div style="--c:' + m[0] + '"><span>' + esc(c.title) + '</span><b>' + esc(c.value) + '</b><em>' + m[1] + '</em></div>'; }).join('');
   var src = R.bundle ? 'Dati del Watch al ' + dShort(R.bundle.datiAl) + (R.bundle.stale > 7 ? ' · da aggiornare' : '') : 'Solo corse dell\'app';
